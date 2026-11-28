@@ -6,13 +6,15 @@ import { useSession, signIn, signOut } from "next-auth/react";
 interface Recipe {
   id: string;
   title: string;
-  category: "Breakfast" | "Mains" | "Snacks" | "Desserts" | "Drinks";
+  category: "Breakfast" | "Mains" | "Snacks" | "Desserts" | "Drinks" | "Recommended";
   prepTime: string;
   servings: string;
   notes?: string;
   imageUrl?: string | null;
   ingredients: string[];
   steps: string[];
+  signedBy?: string | null;
+  isRecommended?: boolean;
   createdAt: string;
 }
 
@@ -55,6 +57,13 @@ const CATEGORIES: Record<
     accent: "text-[#2d4029]",
     icon: "🥤",
   },
+  Recommended: {
+    bg: "bg-[#fef3c7]", // Warm Buttercream Gold
+    border: "border-amber-300",
+    badge: "bg-amber-300/90 text-amber-950",
+    accent: "text-amber-950",
+    icon: "💌",
+  },
 };
 
 export default function ChefModePage() {
@@ -71,6 +80,7 @@ export default function ChefModePage() {
 
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isRecommendMode, setIsRecommendMode] = useState(false);
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -84,6 +94,7 @@ export default function ChefModePage() {
   const [formImageUrl, setFormImageUrl] = useState("");
   const [formIngredients, setFormIngredients] = useState("");
   const [formSteps, setFormSteps] = useState("");
+  const [formSignedBy, setFormSignedBy] = useState("");
 
   const fetchRecipes = async () => {
     try {
@@ -106,13 +117,19 @@ export default function ChefModePage() {
 
   const filteredRecipes = useMemo(() => {
     return recipes.filter((r) => {
-      const matchesCat = activeCategory === "All" || r.category === activeCategory;
+      const matchesCat =
+        activeCategory === "All" ||
+        (activeCategory === "Recommended"
+          ? r.category === "Recommended" || Boolean(r.isRecommended || r.signedBy)
+          : r.category === activeCategory);
+
       const q = searchQuery.toLowerCase().trim();
       const matchesQuery =
         !q ||
         r.title.toLowerCase().includes(q) ||
         r.ingredients.some((ing) => ing.toLowerCase().includes(q)) ||
-        (r.notes && r.notes.toLowerCase().includes(q));
+        (r.notes && r.notes.toLowerCase().includes(q)) ||
+        (r.signedBy && r.signedBy.toLowerCase().includes(q));
 
       return matchesCat && matchesQuery;
     });
@@ -143,7 +160,7 @@ export default function ChefModePage() {
     }
   };
 
-  const handleOpenAddModal = () => {
+  const resetForm = () => {
     setEditingRecipeId(null);
     setFormTitle("");
     setFormCategory("Mains");
@@ -153,11 +170,25 @@ export default function ChefModePage() {
     setFormImageUrl("");
     setFormIngredients("");
     setFormSteps("");
+    setFormSignedBy("");
+  };
+
+  const handleOpenAddModal = () => {
+    resetForm();
+    setIsRecommendMode(false);
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenRecommendModal = () => {
+    resetForm();
+    setIsRecommendMode(true);
+    setFormCategory("Recommended");
     setIsAddModalOpen(true);
   };
 
   const handleOpenEditModal = (recipe: Recipe) => {
     setEditingRecipeId(recipe.id);
+    setIsRecommendMode(Boolean(recipe.isRecommended || recipe.category === "Recommended"));
     setFormTitle(recipe.title);
     setFormCategory(recipe.category);
     setFormPrepTime(recipe.prepTime);
@@ -166,6 +197,7 @@ export default function ChefModePage() {
     setFormImageUrl(recipe.imageUrl || "");
     setFormIngredients(recipe.ingredients.join("\n"));
     setFormSteps(recipe.steps.join("\n"));
+    setFormSignedBy(recipe.signedBy || "");
     setOpenRecipe(null);
     setIsAddModalOpen(true);
   };
@@ -174,8 +206,10 @@ export default function ChefModePage() {
     e.preventDefault();
     const ingredients = formIngredients.split("\n").map((s) => s.trim()).filter(Boolean);
     const steps = formSteps.split("\n").map((s) => s.trim()).filter(Boolean);
+    const cleanedInitials = formSignedBy.trim().toUpperCase();
 
     if (!formTitle || ingredients.length === 0 || steps.length === 0) return;
+    if (isRecommendMode && !cleanedInitials) return;
 
     const url = editingRecipeId ? `/api/recipes/${editingRecipeId}` : "/api/recipes";
     const method = editingRecipeId ? "PUT" : "POST";
@@ -185,13 +219,15 @@ export default function ChefModePage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: formTitle,
-        category: formCategory,
+        category: isRecommendMode && !session ? "Recommended" : formCategory,
         prepTime: formPrepTime || "15 mins",
         servings: formServings || "2 servings",
         notes: formNotes,
         imageUrl: formImageUrl || null,
         ingredients,
         steps,
+        signedBy: cleanedInitials || null,
+        isRecommended: isRecommendMode || formCategory === "Recommended",
       }),
     });
 
@@ -204,6 +240,7 @@ export default function ChefModePage() {
       }
       setIsAddModalOpen(false);
       setEditingRecipeId(null);
+      setIsRecommendMode(false);
     }
   };
 
@@ -215,7 +252,7 @@ export default function ChefModePage() {
     }
   };
 
-  const categoriesList = ["All", "Breakfast", "Mains", "Snacks", "Desserts", "Drinks"];
+  const categoriesList = ["All", "Breakfast", "Mains", "Snacks", "Desserts", "Drinks", "Recommended"];
 
   return (
     <main className="min-h-screen bg-natural-deco-wood text-[#f6ebd6] font-sans selection:bg-[#d4af37] selection:text-[#2a180d] pb-28">
@@ -249,7 +286,7 @@ export default function ChefModePage() {
           </div>
 
           {/* Rectangular Brass-Trimmed Auth & Add Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {session ? (
               <>
                 <button
@@ -269,12 +306,20 @@ export default function ChefModePage() {
                 </button>
               </>
             ) : (
-              <button
-                onClick={() => signIn()}
-                className="rounded-none border border-[#e5c373]/60 bg-[#2a180d]/40 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-[#f6ebd6] hover:border-[#e5c373] hover:bg-[#d4af37] hover:text-[#2a180d] transition-colors cursor-pointer"
-              >
-                Chef Login
-              </button>
+              <>
+                <button
+                  onClick={handleOpenRecommendModal}
+                  className="flex items-center gap-2 rounded-none border border-[#f0d38c] bg-[#d4af37] px-5 py-2.5 text-xs font-bold uppercase tracking-widest text-[#2a180d] shadow-sm transition-all hover:bg-[#e3c04b] active:scale-95 cursor-pointer"
+                >
+                  <span>💌 Recommend a Recipe</span>
+                </button>
+                <button
+                  onClick={() => signIn()}
+                  className="rounded-none border border-[#e5c373]/60 bg-[#2a180d]/40 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-[#f6ebd6] hover:border-[#e5c373] hover:bg-[#2a180d]/70 transition-colors cursor-pointer"
+                >
+                  Chef Login
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -317,7 +362,7 @@ export default function ChefModePage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search recipe or ingredient..."
+              placeholder="Search recipe, ingredient, initials..."
               className="w-full rounded-none border border-[#e5c373]/40 bg-[#2a180d]/45 py-2 pl-10 pr-4 text-sm text-[#fcf3df] placeholder-[#ead3ab]/55 focus:border-[#e5c373] focus:bg-[#2a180d]/70 focus:outline-none transition-all"
             />
             {searchQuery && (
@@ -379,7 +424,7 @@ export default function ChefModePage() {
                   />
 
                   <div>
-                    <div className="mb-3 flex items-center justify-between">
+                    <div className="mb-3 flex items-center justify-between gap-2">
                       <span className={`rounded-sm px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider ${config.badge}`}>
                         {config.icon} {recipe.category}
                       </span>
@@ -407,6 +452,12 @@ export default function ChefModePage() {
                         &quot;{recipe.notes}&quot;
                       </p>
                     )}
+
+                    {recipe.signedBy && (
+                      <p className="mt-2 font-handwritten text-base font-semibold text-stone-700 text-right">
+                        — Signed, {recipe.signedBy}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-4 pt-3.5 border-t border-stone-900/10 flex items-center justify-between font-mono text-xs text-stone-700">
@@ -429,9 +480,16 @@ export default function ChefModePage() {
             
             <div className="relative border-b border-[#e5c373]/30 px-8 py-6 bg-[#f2ece1]">
               <div className="pr-8">
-                <span className={`inline-block mb-2 rounded-sm px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${CATEGORIES[openRecipe.category].badge}`}>
-                  {CATEGORIES[openRecipe.category].icon} {openRecipe.category}
-                </span>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className={`inline-block rounded-sm px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${CATEGORIES[openRecipe.category].badge}`}>
+                    {CATEGORIES[openRecipe.category].icon} {openRecipe.category}
+                  </span>
+                  {openRecipe.signedBy && (
+                    <span className="inline-block rounded-sm border border-[#c4a76b]/50 bg-[#faf7f2] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#462713]">
+                      ✍️ Recommended by {openRecipe.signedBy}
+                    </span>
+                  )}
+                </div>
                 <h2 className="font-serif text-2xl font-bold sm:text-3xl text-[#1a1c1b] leading-tight">
                   {openRecipe.title}
                 </h2>
@@ -463,9 +521,14 @@ export default function ChefModePage() {
                 </div>
               )}
 
-              {openRecipe.notes && (
+              {(openRecipe.notes || openRecipe.signedBy) && (
                 <div className="rounded-lg border-l-4 border-[#9e2a2b] bg-[#f2ece1] p-4 font-handwritten text-xl leading-relaxed text-[#3a2518]">
-                  <p>💡 &quot;{openRecipe.notes}&quot;</p>
+                  {openRecipe.notes && <p>💡 &quot;{openRecipe.notes}&quot;</p>}
+                  {openRecipe.signedBy && (
+                    <p className="mt-1 text-right text-lg font-semibold text-[#5c361c]">
+                      — Signed, {openRecipe.signedBy}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -524,7 +587,7 @@ export default function ChefModePage() {
         </div>
       )}
 
-      {/* Add / Edit Recipe Modal */}
+      {/* Add / Recommend / Edit Recipe Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-xl border-2 border-[#e5c373]/50 bg-[#faf7f2] text-[#2c302e] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
@@ -532,9 +595,17 @@ export default function ChefModePage() {
             <div className="flex items-center justify-between border-b border-[#e5c373]/30 bg-[#f2ece1] px-6 py-5">
               <div>
                 <h2 className="font-serif text-xl font-semibold text-[#1a1c1b]">
-                  {editingRecipeId ? "Edit Recipe Note" : "Add New Recipe"}
+                  {editingRecipeId
+                    ? "Edit Recipe Note"
+                    : isRecommendMode
+                    ? "Recommend a Recipe"
+                    : "Add New Recipe"}
                 </h2>
-                <p className="text-xs text-[#6e7571]">Save to your kitchen vault</p>
+                <p className="text-xs text-[#6e7571]">
+                  {isRecommendMode
+                    ? "Leave a favorite recipe note and sign with your initials"
+                    : "Save to your kitchen vault"}
+                </p>
               </div>
               <button
                 onClick={() => setIsAddModalOpen(false)}
@@ -592,6 +663,24 @@ export default function ChefModePage() {
                 />
               </div>
 
+              {/* Initials Signature Field */}
+              {(isRecommendMode || formSignedBy) && (
+                <div>
+                  <label className="block mb-1 font-medium text-[#4a504c]">
+                    Sign with Your Initials {isRecommendMode ? "*" : "(Optional)"}
+                  </label>
+                  <input
+                    type="text"
+                    required={isRecommendMode}
+                    maxLength={8}
+                    value={formSignedBy}
+                    onChange={(e) => setFormSignedBy(e.target.value.toUpperCase())}
+                    placeholder="e.g. A.K. or M.R."
+                    className="w-full rounded-none border border-[#c4a76b] bg-[#fffdf8] px-4 py-2.5 font-mono uppercase tracking-widest text-[#1a1c1b] focus:border-[#b8923a] focus:outline-none transition-all"
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block mb-1 font-medium text-[#4a504c]">Category *</label>
@@ -600,11 +689,18 @@ export default function ChefModePage() {
                     onChange={(e) => setFormCategory(e.target.value as Recipe["category"])}
                     className="w-full rounded-none border border-[#e6e2dd] bg-white px-3.5 py-2.5 text-[#1a1c1b] focus:border-[#b8923a] focus:outline-none transition-all cursor-pointer"
                   >
-                    <option value="Breakfast">Breakfast</option>
-                    <option value="Mains">Mains</option>
-                    <option value="Snacks">Snacks</option>
-                    <option value="Desserts">Desserts</option>
-                    <option value="Drinks">Drinks</option>
+                    {isRecommendMode && !session ? (
+                      <option value="Recommended">Recommended</option>
+                    ) : (
+                      <>
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Mains">Mains</option>
+                        <option value="Snacks">Snacks</option>
+                        <option value="Desserts">Desserts</option>
+                        <option value="Drinks">Drinks</option>
+                        <option value="Recommended">Recommended</option>
+                      </>
+                    )}
                   </select>
                 </div>
                 <div>
@@ -631,7 +727,9 @@ export default function ChefModePage() {
               </div>
 
               <div>
-                <label className="block mb-1 font-medium text-[#4a504c]">Chef&apos;s Tip / Memo</label>
+                <label className="block mb-1 font-medium text-[#4a504c]">
+                  {isRecommendMode ? "Why you love it / Note" : "Chef's Tip / Memo"}
+                </label>
                 <input
                   type="text"
                   value={formNotes}
@@ -678,7 +776,11 @@ export default function ChefModePage() {
                   disabled={uploadingImage}
                   className="rounded-none bg-[#462713] border border-[#c4a76b] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#f6ebd6] shadow-sm hover:bg-[#5c361c] disabled:opacity-50 cursor-pointer transition-all"
                 >
-                  {editingRecipeId ? "Update Recipe" : "Save Recipe"}
+                  {editingRecipeId
+                    ? "Update Recipe"
+                    : isRecommendMode
+                    ? "Pin Recommendation"
+                    : "Save Recipe"}
                 </button>
               </div>
             </form>

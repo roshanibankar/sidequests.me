@@ -11,5 +11,5 @@ Should i store it in some analog form? maybe? but a digital footprint is more ac
 
 
 improvements-
-recipes- to connect it to insta in such a way that a shared reel thru my phone of a recipe gets transcribed and the it gets stored in the webpage format automatically 
-bookshelf- to add the published dates for each book
+recipes- to connect it to insta in such a way that a shared reel thru my phone of a recipe gets transcribed and the it gets stored in the webpage format automatically, let people add recommended recipes too without a password and write sign with their initials.
+bookshelf- to add the published dates for each book, in the recommended column let people add books they recommend and why with their intials (if they want)
