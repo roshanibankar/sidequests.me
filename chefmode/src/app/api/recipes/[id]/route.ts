@@ -46,7 +46,6 @@ export async function PUT(
       typeof body.signedBy === "string"
         ? body.signedBy.trim().toUpperCase().slice(0, MAX_INITIALS_LENGTH)
         : "";
-    const isRecommended = Boolean(body.isRecommended || category === "Recommended");
 
     const updatedRecipe = await (prisma as any).recipe.update({
       where: { id },
@@ -60,7 +59,6 @@ export async function PUT(
         ingredients,
         steps,
         signedBy: cleanedInitials || null,
-        isRecommended,
       },
     });
 

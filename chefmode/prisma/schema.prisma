@@ -9,16 +9,15 @@ generator client {
 }
 
 model Recipe {
-  id            String   @id @default(cuid())
-  title         String
-  category      String
-  prepTime      String
-  servings      String
-  notes         String?
-  imageUrl      String?
-  ingredients   String[]
-  steps         String[]
-  signedBy      String?
-  isRecommended Boolean  @default(false)
-  createdAt     DateTime @default(now())
+  id          String   @id @default(cuid())
+  title       String
+  category    String
+  prepTime    String
+  servings    String
+  notes       String?
+  imageUrl    String?
+  ingredients String[]
+  steps       String[]
+  signedBy    String?
+  createdAt   DateTime @default(now())
 }
